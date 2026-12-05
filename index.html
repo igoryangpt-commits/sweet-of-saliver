@@ -759,13 +759,8 @@
       object-fit: cover;
       will-change: transform, filter;
       animation:
-        screamer-zoom var(--screamer-duration, 2.2s) cubic-bezier(.15, .85, .35, 1) forwards,
         screamer-shake 0.09s linear infinite,
         screamer-flash 0.28s steps(1, end) infinite;
-    }
-    @keyframes screamer-zoom {
-      0% { scale: 1; }
-      100% { scale: 1.26; }
     }
     @keyframes screamer-shake {
       0% { transform: translate3d(-18px, -14px, 0) rotate(-2deg); }
@@ -874,7 +869,7 @@
       .backdrop-layer, .backdrop-glints, .tile .symbol-art, .tile[data-bomb] .symbol-sprite,
       .tile[data-bomb] .symbol-glyph { animation: none; }
       .screamer-overlay img,
-      .screamer-overlay video { animation: screamer-zoom var(--screamer-duration, 2.2s) linear forwards, screamer-shake 0.09s linear infinite !important; }
+      .screamer-overlay video { animation: screamer-shake 0.09s linear infinite !important; }
     }
   </style>
 </head>
@@ -2250,7 +2245,6 @@
         stopFallback = playScreamerFallback();
       };
 
-      screamerOverlay.style.setProperty('--screamer-duration', `${item.displayMs}ms`);
       screamerImg.hidden = true;
       screamerVideo.hidden = true;
 
