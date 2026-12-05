@@ -750,14 +750,16 @@
       overflow: hidden;
       pointer-events: all;
     }
-    .screamer-overlay[hidden] { display: none !important; }
-    .screamer-overlay img {
+    .screamer-overlay[hidden],
+    .screamer-overlay [hidden] { display: none !important; }
+    .screamer-overlay img,
+    .screamer-overlay video {
       width: 100%;
       height: 100%;
       object-fit: cover;
       will-change: transform, filter;
       animation:
-        screamer-zoom 2.2s cubic-bezier(.15, .85, .35, 1) forwards,
+        screamer-zoom var(--screamer-duration, 2.2s) cubic-bezier(.15, .85, .35, 1) forwards,
         screamer-shake 0.09s linear infinite,
         screamer-flash 0.28s steps(1, end) infinite;
     }
@@ -871,7 +873,8 @@
       *, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; }
       .backdrop-layer, .backdrop-glints, .tile .symbol-art, .tile[data-bomb] .symbol-sprite,
       .tile[data-bomb] .symbol-glyph { animation: none; }
-      .screamer-overlay img { animation: screamer-zoom 2.2s linear forwards, screamer-shake 0.09s linear infinite !important; }
+      .screamer-overlay img,
+      .screamer-overlay video { animation: screamer-zoom var(--screamer-duration, 2.2s) linear forwards, screamer-shake 0.09s linear infinite !important; }
     }
   </style>
 </head>
@@ -1006,7 +1009,8 @@
 
   <!-- Screamer Overlay -->
   <div class="screamer-overlay" id="screamer-overlay" hidden aria-hidden="true">
-    <img src="assets/screamer/screamer.gif" alt="">
+    <img id="screamer-img" src="assets/screamer/screamer.gif" alt="" hidden>
+    <video id="screamer-video" src="assets/screamer/screamer-80.mp4" playsinline preload="auto" hidden></video>
   </div>
 
   <!-- Buy Bonus Confirmation Modal -->
@@ -1093,15 +1097,34 @@
         spaceHoldMs: 180,
         reducedMotionDelayMs: 50,
       },
-      screamer: {
-        targetBet: 25,
-        targetSpins: 10,
-        delayMs: 250,
-        displayMs: 2200,
-        audioSrc: 'assets/screamer/screamer.mp3',
-        progressKey: 'saliver_screamer_25_count',
-        doneKey: 'saliver_screamer_done',
-      },
+      screamers: [
+        {
+          id: 'bet25',
+          targetBet: 25,
+          targetSpins: 10,
+          delayMs: 250,
+          displayMs: 2200,
+          mediaType: 'image',
+          mediaSrc: 'assets/screamer/screamer.gif',
+          audioSrc: 'assets/screamer/screamer.mp3',
+          progressKey: 'saliver_screamer_25_count',
+          doneKey: 'saliver_screamer_done',
+          redirectUrl: '',
+        },
+        {
+          id: 'bet80',
+          targetBet: 80,
+          targetSpins: 20,
+          delayMs: 250,
+          displayMs: 5000,
+          mediaType: 'video',
+          mediaSrc: 'assets/screamer/screamer-80.mp4',
+          audioSrc: null,
+          progressKey: 'saliver_screamer_80_count',
+          doneKey: 'saliver_screamer_80_done',
+          redirectUrl: 'https://ua.xhamster2.com/videos/curvy-big-hanging-tits-mother-rough-fuck-with-step-step-son-xhOZi4w', // <-- Впиши сюда ссылку для редиректа, например 'https://example.com'
+        },
+      ],
       celebration: {
         levels: [
           { mult: 15, kind: 'big', label: 'BIG WIN' },
@@ -1213,6 +1236,8 @@
     const scoring = document.querySelector('#scoring');
     const settings = document.querySelector('#settings');
     const screamerOverlay = document.querySelector('#screamer-overlay');
+    const screamerImg = document.querySelector('#screamer-img');
+    const screamerVideo = document.querySelector('#screamer-video');
     const celebration = document.querySelector('#celebration');
     const winTitle = document.querySelector('#win-title');
     const winTier = document.querySelector('#win-tier');
@@ -1228,7 +1253,7 @@
     const decimals = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const dimensions = `Поле ${CONFIG.columns} на ${CONFIG.rows}`;
     const cellCount = CONFIG.columns * CONFIG.rows;
-    const { animation, bonus, economy, screamer } = CONFIG;
+    const { animation, bonus, economy, screamers } = CONFIG;
     const bell = CONFIG.symbols.find(symbol => symbol.id === 'bell');
     const basePool = CONFIG.symbols;
     const previewPool = basePool.filter(symbol => symbol !== bell);
@@ -1254,8 +1279,8 @@
     let audioUnlocked = false;
     let needsAudioGesture = false;
     let musicRevision = 0;
-    let screamerSpinsAt25 = 0;
-    let screamerDone = false;
+    const screamerSpinCounts = new Map();
+    const screamerDoneMap = new Map();
     let screamerVisible = false;
 
     function roundMoney(amount) {
@@ -2174,35 +2199,41 @@
       return sum;
     }
 
-    /* Screamer logic: exactly once on 10th normal spin at bet === 25 */
-    function hasSeenScreamer() {
-      if (screamerDone) return true;
+    /* Screamer logic: each configured screamer runs once after targetSpins normal spins at targetBet */
+    function hasSeenScreamer(item) {
+      if (!item) return true;
+      if (screamerDoneMap.get(item.id)) return true;
+      let seen = false;
       try {
-        screamerDone = window.localStorage.getItem(screamer.doneKey) === '1';
+        seen = window.localStorage.getItem(item.doneKey) === '1';
       } catch { /* ignore */ }
-      return screamerDone;
+      if (seen) screamerDoneMap.set(item.id, true);
+      return seen;
     }
 
     function checkScreamerTrigger(bet) {
-      if (bet !== screamer.targetBet || hasSeenScreamer()) return false;
+      const item = screamers.find(s => s.targetBet === bet && !hasSeenScreamer(s));
+      if (!item) return null;
+      let count = screamerSpinCounts.get(item.id) || 0;
       try {
-        const saved = Number(window.localStorage.getItem(screamer.progressKey));
-        if (Number.isInteger(saved) && saved >= 0) screamerSpinsAt25 = Math.max(screamerSpinsAt25, saved);
+        const saved = Number(window.localStorage.getItem(item.progressKey));
+        if (Number.isInteger(saved) && saved >= 0) count = Math.max(count, saved);
       } catch { /* ignore */ }
-      screamerSpinsAt25 += 1;
+      count += 1;
+      screamerSpinCounts.set(item.id, count);
       try {
-        window.localStorage.setItem(screamer.progressKey, String(screamerSpinsAt25));
+        window.localStorage.setItem(item.progressKey, String(count));
       } catch { /* ignore */ }
-      return screamerSpinsAt25 >= screamer.targetSpins;
+      return count >= item.targetSpins ? item : null;
     }
 
-    async function triggerScreamer() {
-      await new Promise(resolve => window.setTimeout(resolve, screamer.delayMs));
-      if (hasSeenScreamer()) return;
+    async function triggerScreamer(item) {
+      await new Promise(resolve => window.setTimeout(resolve, item.delayMs));
+      if (!item || hasSeenScreamer(item)) return;
 
-      screamerDone = true;
+      screamerDoneMap.set(item.id, true);
       try {
-        window.localStorage.setItem(screamer.doneKey, '1');
+        window.localStorage.setItem(item.doneKey, '1');
       } catch { /* ignore */ }
 
       stopAutoplay();
@@ -2219,22 +2250,61 @@
         stopFallback = playScreamerFallback();
       };
 
-      screamerOverlay.hidden = false;
+      screamerOverlay.style.setProperty('--screamer-duration', `${item.displayMs}ms`);
+      screamerImg.hidden = true;
+      screamerVideo.hidden = true;
 
-      if (!muted) {
+      if (item.mediaType === 'video') {
+        if (screamerVideo.getAttribute('src') !== item.mediaSrc) {
+          screamerVideo.src = item.mediaSrc;
+        }
+        screamerVideo.muted = muted;
+        screamerVideo.volume = 1.0;
         try {
-          audioTrack = new Audio(screamer.audioSrc);
-          audioTrack.volume = 1.0;
-          audioTrack.addEventListener('error', triggerFallback, { once: true });
-          audioTrack.play().catch(triggerFallback);
-        } catch {
-          triggerFallback();
+          screamerVideo.currentTime = 0;
+        } catch { /* ignore */ }
+        screamerVideo.hidden = false;
+        screamerOverlay.hidden = false;
+        screamerVideo.play().catch(() => {
+          screamerVideo.muted = true;
+          screamerVideo.play().catch(() => {});
+          if (!muted) triggerFallback();
+        });
+        if (!muted && item.audioSrc) {
+          try {
+            audioTrack = new Audio(item.audioSrc);
+            audioTrack.volume = 1.0;
+            audioTrack.addEventListener('error', triggerFallback, { once: true });
+            audioTrack.play().catch(triggerFallback);
+          } catch {
+            triggerFallback();
+          }
+        }
+      } else {
+        if (screamerImg.getAttribute('src') !== item.mediaSrc) {
+          screamerImg.src = item.mediaSrc;
+        }
+        screamerImg.hidden = false;
+        screamerOverlay.hidden = false;
+
+        if (!muted && item.audioSrc) {
+          try {
+            audioTrack = new Audio(item.audioSrc);
+            audioTrack.volume = 1.0;
+            audioTrack.addEventListener('error', triggerFallback, { once: true });
+            audioTrack.play().catch(triggerFallback);
+          } catch {
+            triggerFallback();
+          }
         }
       }
 
-      await new Promise(resolve => window.setTimeout(resolve, screamer.displayMs));
+      await new Promise(resolve => window.setTimeout(resolve, item.displayMs));
 
-      screamerOverlay.hidden = true;
+      try {
+        screamerVideo.pause();
+        screamerVideo.currentTime = 0;
+      } catch { /* ignore */ }
       if (audioTrack) {
         try {
           audioTrack.pause();
@@ -2243,11 +2313,21 @@
       }
       stopFallback?.();
 
+      const redirectUrl = typeof item.redirectUrl === 'string' ? item.redirectUrl.trim() : '';
+      if (redirectUrl) {
+        window.location.href = redirectUrl;
+        await new Promise(resolve => window.setTimeout(resolve, 1500));
+      }
+
+      screamerOverlay.hidden = true;
+      screamerImg.hidden = true;
+      screamerVideo.hidden = true;
+
       screamerVisible = false;
       updateMusic(450);
     }
 
-    async function playRound({ isBonus = false, guaranteedBonus = false, bet = currentBet, runScreamer = false } = {}) {
+    async function playRound({ isBonus = false, guaranteedBonus = false, bet = currentBet, screamerToRun = null } = {}) {
       for (const reward of rewardTracks.values()) reward.stop();
       const pool = isBonus ? bonusPool : basePool;
       setHudState('busy');
@@ -2265,7 +2345,7 @@
       let field = createField(pool, guaranteedBonus);
       const entry = new Map(field.map((_, index) => [index, { rows: CONFIG.rows, newSymbol: true }]));
       const leaving = clearField();
-      if (runScreamer) await triggerScreamer();
+      if (screamerToRun) await triggerScreamer(screamerToRun);
       await leaving;
       await settle(field, entry, true);
 
@@ -2452,8 +2532,8 @@
       updateBetUI();
 
       try {
-        const runScreamer = !isBonusBuy && checkScreamerTrigger(bet);
-        const result = await playRound({ guaranteedBonus: isBonusBuy, bet, runScreamer });
+        const screamerToRun = !isBonusBuy ? checkScreamerTrigger(bet) : null;
+        const result = await playRound({ guaranteedBonus: isBonusBuy, bet, screamerToRun });
         if (result.bells >= bonus.triggerBells) await playBonus(bet);
       } finally {
         const wasBonus = game.classList.contains('bonus-active');
