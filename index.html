@@ -77,7 +77,7 @@
       padding-block: clamp(8px, 1.8vw, 20px) 18px;
     }
 
-    .masthead { text-align: center; margin-bottom: clamp(4px, 1vw, 12px); }
+    .masthead { text-align: center; margin-bottom: clamp(4px, 1vw, 12px); user-select: none; }
     .masthead h1 { margin: 0; }
     .brand-logo { display: block; width: min(100%, 640px); height: auto; margin-inline: auto; }
     .brand-lettering { font: 700 64px Fredoka, Rubik, system-ui, sans-serif; }
@@ -680,14 +680,22 @@
     .bonus-active .board-frame { border-color: #a94eac; box-shadow: 0 6px #ae5d9c, 0 0 28px #e96ab7ad; }
 
     /* Modals */
-    .scoring, .settings, .buy-modal {
+    .scoring, .settings, .buy-modal, .rig-dialog {
       width: min(540px, calc(100% - 24px));
       max-height: calc(100dvh - 28px);
       color: var(--ink);
       overflow: auto;
     }
-    .scoring::backdrop, .settings::backdrop, .buy-modal::backdrop { background: #170a1bc7; backdrop-filter: blur(4px); }
+    .scoring::backdrop, .settings::backdrop, .buy-modal::backdrop, .rig-dialog::backdrop { background: #170a1bc7; backdrop-filter: blur(4px); }
     .settings { max-width: 350px; }
+    .rig-dialog { max-width: 390px; }
+    .rig-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .rig-group { display: grid; gap: 6px; padding: 9px 11px; border: 1px solid #a7577838; border-radius: 10px; }
+    .rig-group-label { font-size: .88rem; font-weight: 700; color: var(--ink); }
+    .rig-tiers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .rig-presets button, .rig-tiers button { min-height: 36px; padding: 4px 6px; font-size: .82rem; }
+    #rig-next-spin[aria-pressed="true"] { background: linear-gradient(#4be06b, #1d9f3d); border-color: #b9ffca; box-shadow: 0 3px #106324; color: #fff; text-shadow: 0 1px 2px #0d541e; }
+    .rig-note { margin: 2px 0 0; font-size: .76rem; color: var(--muted); line-height: 1.35; text-align: center; }
     .buy-modal {
       max-width: 400px;
       text-align: center;
@@ -1054,6 +1062,37 @@
     <p id="multiplier-rule"></p>
   </dialog>
 
+  <dialog class="panel rig-dialog" id="rig-dialog" aria-labelledby="rig-title">
+    <div class="dialog-header">
+      <h2 id="rig-title">Підкрутка Big Win</h2>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Закрити" autofocus>✕</button></form>
+    </div>
+    <div class="settings-actions">
+      <label class="audio-setting">
+        <span>Шанс Big Win</span><output id="rig-chance-percent" for="rig-chance">0%</output>
+        <input id="rig-chance" type="range" min="0" max="100" step="1" value="0" aria-label="Шанс Big Win">
+      </label>
+      <div class="rig-presets" id="rig-presets" role="group" aria-label="Швидкий вибір шансу">
+        <button type="button" data-rig-chance="0" aria-pressed="true">0%</button>
+        <button type="button" data-rig-chance="25" aria-pressed="false">25%</button>
+        <button type="button" data-rig-chance="50" aria-pressed="false">50%</button>
+        <button type="button" data-rig-chance="100" aria-pressed="false">100%</button>
+      </div>
+      <div class="rig-group">
+        <span class="rig-group-label">Мінімальний рівень</span>
+        <div class="rig-tiers" id="rig-tiers" role="group" aria-label="Мінімальний рівень виграшу">
+          <button type="button" data-rig-tier="big" aria-pressed="true">BIG (15×+)</button>
+          <button type="button" data-rig-tier="mega" aria-pressed="false">MEGA (30×+)</button>
+          <button type="button" data-rig-tier="super" aria-pressed="false">SUPER (50×+)</button>
+          <button type="button" data-rig-tier="sensational" aria-pressed="false">SENSATIONAL (100×+)</button>
+        </div>
+      </div>
+      <button type="button" id="rig-next-spin" aria-pressed="false">Наступний спін: гарантований Big Win</button>
+      <button type="button" id="rig-reset">Скинути підкрутку (0%)</button>
+      <p class="rig-note">0% — стандартна математика слота. Відкрити/закрити: 5 кліків по логотипу або F9.</p>
+    </div>
+  </dialog>
+
   <script>
     const CONFIG = {
       columns: 6,
@@ -1192,6 +1231,24 @@
         { id: 'candy', icon: '🍬', name: 'Фіолетовий кристал', sprite: 'purple-gem.png', weight: 3, mults: [10, 25, 50] },
         { id: 'bell', icon: '🍭', name: 'Льодяник (скатер)', sprite: 'lollipop-scatter.png', weight: 2 },
       ],
+      rig: {
+        storageKey: 'saliver_rig_settings',
+        defaultTier: 'big',
+        tiers: {
+          big: { minMult: 15, label: 'BIG WIN' },
+          mega: { minMult: 30, label: 'MEGA WIN' },
+          super: { minMult: 50, label: 'SUPER WIN' },
+          sensational: { minMult: 100, label: 'SENSATIONAL WIN' },
+        },
+        tierWeights: {
+          big: [{ tier: 'big', weight: 58 }, { tier: 'mega', weight: 24 }, { tier: 'super', weight: 12 }, { tier: 'sensational', weight: 6 }],
+          mega: [{ tier: 'mega', weight: 62 }, { tier: 'super', weight: 26 }, { tier: 'sensational', weight: 12 }],
+          super: [{ tier: 'super', weight: 68 }, { tier: 'sensational', weight: 32 }],
+          sensational: [{ tier: 'sensational', weight: 100 }],
+        },
+        logoClicksRequired: 5,
+        logoClickWindowMs: 1800,
+      },
     };
 
     const board = document.querySelector('#board');
@@ -1230,6 +1287,14 @@
     const info = document.querySelector('#info');
     const scoring = document.querySelector('#scoring');
     const settings = document.querySelector('#settings');
+    const masthead = document.querySelector('.masthead');
+    const rigDialog = document.querySelector('#rig-dialog');
+    const rigChanceInput = document.querySelector('#rig-chance');
+    const rigChancePercent = document.querySelector('#rig-chance-percent');
+    const rigPresets = document.querySelector('#rig-presets');
+    const rigTiers = document.querySelector('#rig-tiers');
+    const rigNextSpinBtn = document.querySelector('#rig-next-spin');
+    const rigResetBtn = document.querySelector('#rig-reset');
     const screamerOverlay = document.querySelector('#screamer-overlay');
     const screamerImg = document.querySelector('#screamer-img');
     const screamerVideo = document.querySelector('#screamer-video');
@@ -1248,8 +1313,9 @@
     const decimals = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const dimensions = `Поле ${CONFIG.columns} на ${CONFIG.rows}`;
     const cellCount = CONFIG.columns * CONFIG.rows;
-    const { animation, bonus, economy, screamers } = CONFIG;
+    const { animation, bonus, economy, screamers, rig } = CONFIG;
     const bell = CONFIG.symbols.find(symbol => symbol.id === 'bell');
+    const symbolsById = new Map(CONFIG.symbols.map(symbol => [symbol.id, symbol]));
     const basePool = CONFIG.symbols;
     const previewPool = basePool.filter(symbol => symbol !== bell);
     const bonusPool = [...basePool, bonus.multiplier];
@@ -1277,6 +1343,45 @@
     const screamerSpinCounts = new Map();
     const screamerDoneMap = new Map();
     let screamerVisible = false;
+    let rigSettings = loadRigSettings();
+    let rigNextSpin = false;
+    let logoClickCount = 0;
+    let logoClickTimer;
+
+    function loadRigSettings() {
+      const defaults = { chance: 0, minTier: rig.defaultTier };
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(rig.storageKey));
+        if (Number.isFinite(saved?.chance)) {
+          defaults.chance = Math.min(100, Math.max(0, Math.round(saved.chance)));
+        }
+        if (typeof saved?.minTier === 'string' && Object.hasOwn(rig.tiers, saved.minTier)) {
+          defaults.minTier = saved.minTier;
+        }
+      } catch { /* ignore */ }
+      return defaults;
+    }
+
+    function saveRigSettings() {
+      try {
+        window.localStorage.setItem(rig.storageKey, JSON.stringify(rigSettings));
+      } catch { /* ignore */ }
+    }
+
+    function updateRigControls() {
+      rigChanceInput.value = String(rigSettings.chance);
+      rigChancePercent.textContent = `${rigSettings.chance}%`;
+      for (const btn of rigPresets.querySelectorAll('button[data-rig-chance]')) {
+        btn.setAttribute('aria-pressed', String(Number(btn.dataset.rigChance) === rigSettings.chance));
+      }
+      for (const btn of rigTiers.querySelectorAll('button[data-rig-tier]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.rigTier === rigSettings.minTier));
+      }
+      rigNextSpinBtn.setAttribute('aria-pressed', String(rigNextSpin));
+      rigNextSpinBtn.textContent = rigNextSpin
+        ? '✓ Наступний спін заряджено (скасувати)'
+        : `Наступний спін: гарантований ${rig.tiers[rigSettings.minTier].label}`;
+    }
 
     function roundMoney(amount) {
       return Math.round((amount + Number.EPSILON) * 100) / 100;
@@ -1437,6 +1542,7 @@
     board.style.setProperty('--columns', CONFIG.columns);
     updateMotion();
     updateSoundControls();
+    updateRigControls();
     saveBalance(balance);
     updateBetUI();
 
@@ -1466,6 +1572,145 @@
           field[positions.splice(pick, 1)[0]] = bell;
         }
       }
+      return field;
+    }
+
+    function randInt(min, max) {
+      return min + Math.floor(Math.random() * (max - min + 1));
+    }
+
+    function shuffle(items) {
+      const copy = items.slice();
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function rollRigTarget(guaranteedBonus) {
+      if (guaranteedBonus) return null;
+      let triggered = false;
+      if (rigNextSpin) {
+        rigNextSpin = false;
+        updateRigControls();
+        triggered = true;
+      } else if (rigSettings.chance > 0 && Math.random() * 100 < rigSettings.chance) {
+        triggered = true;
+      }
+      if (!triggered) return null;
+      const { tier } = pickWeighted(rig.tierWeights[rigSettings.minTier]);
+      return { tier, minMult: rig.tiers[tier].minMult };
+    }
+
+    function pickBombsForTarget(neededMult) {
+      const allowed = bonus.multiplier.values.map(item => item.value);
+      const singleLimit = Math.max(neededMult * 1.6, neededMult + 5);
+      const pairLimit = Math.max(neededMult * 1.5, neededMult + 8);
+      const candidates = [];
+
+      for (const value of allowed) {
+        if (value >= neededMult && value <= singleLimit) candidates.push([value]);
+      }
+      for (let i = 0; i < allowed.length; i += 1) {
+        for (let j = i; j < allowed.length; j += 1) {
+          const sum = allowed[i] + allowed[j];
+          if (sum >= neededMult && sum <= pairLimit) candidates.push([allowed[i], allowed[j]]);
+        }
+      }
+      if (candidates.length) return candidates[Math.floor(Math.random() * candidates.length)];
+
+      const fallback = [];
+      let remaining = neededMult;
+      while (remaining > 0) {
+        const exact = allowed.find(value => value >= remaining);
+        const pick = exact ?? allowed.at(-1);
+        fallback.push(pick);
+        remaining -= pick;
+      }
+      return fallback;
+    }
+
+    function fillRigRemaining(field, positions, excludedIds) {
+      const counts = new Map();
+      const candidates = previewPool.filter(symbol => !excludedIds.has(symbol.id));
+      while (positions.length) {
+        const index = positions.pop();
+        const available = candidates.filter(symbol => (counts.get(symbol.id) ?? 0) < 6);
+        const pick = pickWeighted(available.length ? available : candidates);
+        counts.set(pick.id, (counts.get(pick.id) ?? 0) + 1);
+        field[index] = pick;
+      }
+    }
+
+    function createRiggedField(isBonus, target) {
+      const field = new Array(cellCount);
+      const positions = shuffle([...Array(cellCount).keys()]);
+
+      if (isBonus) {
+        const recipes = [
+          { id: 'grape', count: randInt(8, 9), mult: 1 },
+          { id: 'apple', count: randInt(8, 9), mult: 1.5 },
+          { id: 'berry', count: randInt(8, 9), mult: 2 },
+          { id: 'cookie', count: randInt(8, 9), mult: 2.5 },
+          { id: 'apple', count: randInt(10, 11), mult: 2 },
+          { id: 'berry', count: randInt(10, 11), mult: 5 },
+          ...(target.minMult >= 30 ? [{ id: 'candy', count: randInt(8, 9), mult: 10 }] : []),
+        ];
+        const recipe = recipes[Math.floor(Math.random() * recipes.length)];
+        const symbol = symbolsById.get(recipe.id);
+        for (let i = 0; i < recipe.count; i += 1) {
+          field[positions.pop()] = symbol;
+        }
+        const neededBomb = Math.ceil(target.minMult / recipe.mult);
+        for (const value of pickBombsForTarget(neededBomb)) {
+          field[positions.pop()] = { ...bonus.multiplier, value };
+        }
+        fillRigRemaining(field, positions, new Set([recipe.id]));
+        return field;
+      }
+
+      const patternsByTier = {
+        big: [
+          [{ id: 'berry', count: randInt(12, 14) }],
+          [{ id: 'cookie', count: randInt(12, 13) }],
+          [{ id: 'candy', count: randInt(10, 11) }],
+          [{ id: 'candy', count: randInt(8, 9) }, { id: 'berry', count: randInt(10, 11) }],
+          [{ id: 'candy', count: randInt(8, 9) }, { id: 'cookie', count: randInt(10, 11) }],
+          [{ id: 'apple', count: 12 }, { id: 'berry', count: randInt(10, 11) }],
+          [{ id: 'grape', count: 12 }, { id: 'honey', count: 12 }],
+        ],
+        mega: [
+          [{ id: 'candy', count: randInt(10, 11) }, { id: 'berry', count: randInt(10, 11) }],
+          [{ id: 'candy', count: randInt(10, 11) }, { id: 'cookie', count: randInt(10, 11) }],
+          [{ id: 'cookie', count: 12 }, { id: 'candy', count: randInt(8, 9) }],
+          [{ id: 'cookie', count: 12 }, { id: 'berry', count: 12 }],
+          [{ id: 'cookie', count: 12 }, { id: 'apple', count: 12 }],
+        ],
+        super: [
+          [{ id: 'candy', count: randInt(12, 15) }],
+          [{ id: 'candy', count: 12 }, { id: 'cookie', count: randInt(10, 11) }],
+          [{ id: 'candy', count: 12 }, { id: 'berry', count: 12 }],
+          [{ id: 'candy', count: 12 }, { id: 'cookie', count: 12 }],
+        ],
+        sensational: [
+          [{ id: 'candy', count: 12 }, { id: 'cookie', count: 12 }],
+          [{ id: 'candy', count: 12 }, { id: 'berry', count: 12 }],
+          [{ id: 'candy', count: 13 }],
+        ],
+      };
+
+      const options = patternsByTier[target.tier];
+      const pattern = options[Math.floor(Math.random() * options.length)];
+      const excludedIds = new Set();
+      for (const group of pattern) {
+        const symbol = symbolsById.get(group.id);
+        excludedIds.add(group.id);
+        for (let i = 0; i < group.count; i += 1) {
+          field[positions.pop()] = symbol;
+        }
+      }
+      fillRigRemaining(field, positions, excludedIds);
       return field;
     }
 
@@ -1536,7 +1781,7 @@
       return { matched, points, groups: [...scoringSymbols.values()] };
     }
 
-    function dropSymbols(field, matches, pool) {
+    function dropSymbols(field, matches, pool, rigBoostMult = 0) {
       const next = field.slice();
       const falling = new Map();
 
@@ -1555,6 +1800,35 @@
           next[destination] = randomSymbol(pool);
           falling.set(destination, { rows: emptyRows, newSymbol: true });
           destination -= CONFIG.columns;
+        }
+      }
+
+      if (rigBoostMult > 0) {
+        const newIndexes = [];
+        for (const [index, info] of falling) {
+          if (info.newSymbol) newIndexes.push(index);
+        }
+        const newIndexSet = new Set(newIndexes);
+        let boostChoice;
+        if (rigBoostMult > 25) {
+          boostChoice = { id: 'candy', count: 12 };
+        } else if (rigBoostMult > 15) {
+          boostChoice = Math.random() < .5 ? { id: 'candy', count: 10 } : { id: 'cookie', count: 12 };
+        } else {
+          const choices = [{ id: 'berry', count: 12 }, { id: 'cookie', count: 12 }, { id: 'candy', count: 10 }];
+          boostChoice = choices[Math.floor(Math.random() * choices.length)];
+        }
+        const targetSymbol = symbolsById.get(boostChoice.id);
+        let existing = 0;
+        for (let index = 0; index < next.length; index += 1) {
+          if (!newIndexSet.has(index) && next[index] === targetSymbol) existing += 1;
+        }
+        const need = Math.max(0, boostChoice.count - existing);
+        if (need <= newIndexes.length) {
+          const picks = shuffle(newIndexes);
+          for (let i = 0; i < need; i += 1) {
+            next[picks[i]] = targetSymbol;
+          }
         }
       }
 
@@ -2336,7 +2610,8 @@
       let chain = 0;
       let scatters = [];
       let heardScatters = 0;
-      let field = createField(pool, guaranteedBonus);
+      const rigTarget = rollRigTarget(guaranteedBonus);
+      let field = rigTarget ? createRiggedField(isBonus, rigTarget) : createField(pool, guaranteedBonus);
       const entry = new Map(field.map((_, index) => [index, { rows: CONFIG.rows, newSymbol: true }]));
       const leaving = clearField();
       if (screamerToRun) await triggerScreamer(screamerToRun);
@@ -2370,7 +2645,8 @@
         await pause(animation.burstMs);
         for (const popup of popups) popup.remove();
 
-        const { next, falling } = dropSymbols(field, matched, pool);
+        const rigBoostMult = rigTarget && !isBonus ? Math.max(0, rigTarget.minMult - score / bet) : 0;
+        const { next, falling } = dropSymbols(field, matched, pool, rigBoostMult);
         field = next;
         await settle(field, falling);
       }
@@ -2629,6 +2905,60 @@
     menu.addEventListener('click', () => {
       if (!settings.open) settings.showModal();
     });
+
+    function openRigDialog() {
+      if (screamerVisible) return;
+      updateRigControls();
+      if (!rigDialog.open) rigDialog.showModal();
+    }
+
+    masthead.addEventListener('click', () => {
+      if (screamerVisible) return;
+      logoClickCount += 1;
+      window.clearTimeout(logoClickTimer);
+      if (logoClickCount >= rig.logoClicksRequired) {
+        logoClickCount = 0;
+        openRigDialog();
+        return;
+      }
+      logoClickTimer = window.setTimeout(() => {
+        logoClickCount = 0;
+      }, rig.logoClickWindowMs);
+    });
+
+    rigChanceInput.addEventListener('input', () => {
+      rigSettings.chance = Number(rigChanceInput.value);
+      saveRigSettings();
+      updateRigControls();
+    });
+
+    rigPresets.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-rig-chance]');
+      if (!btn) return;
+      rigSettings.chance = Number(btn.dataset.rigChance);
+      saveRigSettings();
+      updateRigControls();
+    });
+
+    rigTiers.addEventListener('click', event => {
+      const btn = event.target.closest('button[data-rig-tier]');
+      if (!btn || !Object.hasOwn(rig.tiers, btn.dataset.rigTier)) return;
+      rigSettings.minTier = btn.dataset.rigTier;
+      saveRigSettings();
+      updateRigControls();
+    });
+
+    rigNextSpinBtn.addEventListener('click', () => {
+      rigNextSpin = !rigNextSpin;
+      updateRigControls();
+    });
+
+    rigResetBtn.addEventListener('click', () => {
+      rigSettings = { chance: 0, minTier: rig.defaultTier };
+      rigNextSpin = false;
+      saveRigSettings();
+      updateRigControls();
+    });
     turbo.addEventListener('click', () => {
       turboActive = !turboActive;
       turbo.setAttribute('aria-pressed', String(turboActive));
@@ -2686,7 +3016,14 @@
     });
 
     document.addEventListener('keydown', event => {
-      if (event.code !== 'Space' || scoring.open || settings.open || buyDialog.open || screamerVisible ||
+      if (event.code === 'F9' && !event.repeat && !screamerVisible &&
+          !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        if (rigDialog.open) rigDialog.close();
+        else openRigDialog();
+        return;
+      }
+      if (event.code !== 'Space' || scoring.open || settings.open || buyDialog.open || rigDialog.open || screamerVisible ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (!celebration.hidden) {
         event.preventDefault();
@@ -2702,7 +3039,7 @@
       }
       spaceTimer = window.setTimeout(() => {
         spaceTimer = undefined;
-        if (isSpinning || scoring.open || settings.open || buyDialog.open || screamerVisible || !celebration.hidden) return;
+        if (isSpinning || scoring.open || settings.open || buyDialog.open || rigDialog.open || screamerVisible || !celebration.hidden) return;
         playSound('click');
         play({ quick: true });
       }, animation.spaceHoldMs);
@@ -2711,7 +3048,7 @@
     document.addEventListener('keyup', event => {
       if (event.code !== 'Space' || spaceTimer === undefined) return;
       cancelSpacePress();
-      if (isSpinning || scoring.open || settings.open || buyDialog.open || screamerVisible || !celebration.hidden) return;
+      if (isSpinning || scoring.open || settings.open || buyDialog.open || rigDialog.open || screamerVisible || !celebration.hidden) return;
       playSound('click');
       play();
     });
